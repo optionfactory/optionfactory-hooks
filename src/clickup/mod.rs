@@ -106,26 +106,37 @@ async fn receive(
     // the delivery does not say where the task is: the task itself, from the API, does
     tokio::task::spawn_blocking(move || {
         let event = payload["event"].as_str().unwrap_or_default();
+        let task_id = payload["task_id"].as_str().unwrap_or_default();
         // webhooks created before EVENTS still deliver every event
         if !events::EVENTS.contains(&event) {
+            eprintln!("clickup: {event} of task {task_id} not posted: event left out");
             return;
         }
-        let Some(task_id) = payload["task_id"].as_str() else {
-            return;
-        };
         let task = match api_get(&connection.token, &format!("task/{task_id}")) {
             Ok(Some(task)) => task,
-            Ok(None) => return,
+            Ok(None) => {
+                eprintln!("clickup: {event} of task {task_id} not posted: task not found");
+                return;
+            }
             Err(e) => {
-                eprintln!("clickup: task {task_id}: {e}");
+                eprintln!("clickup: {event} of task {task_id} not posted: {e}");
                 return;
             }
         };
         let rooms = rooms(&clickup.subscriptions.read().unwrap_or_else(|e| e.into_inner()), &task);
         if rooms.is_empty() {
+            eprintln!(
+                "clickup: {event} of task {task_id} not posted: no room follows list {} ({}), folder {} ({}), space {}",
+                task["list"]["name"],
+                task["list"]["id"],
+                task["folder"]["name"],
+                task["folder"]["id"],
+                task["space"]["id"]
+            );
             return;
         }
         let Some(message) = events::message(event, &payload, &task) else {
+            eprintln!("clickup: {event} of task {task_id} not posted: nothing to tell");
             return;
         };
         for room in rooms {

@@ -54,7 +54,9 @@ Threat model, secrets and how to report a vulnerability: [SECURITY.md](SECURITY.
 - **ClickUp:** one webhook for the workspace, its signature (`X-Signature`) checked on every delivery. A delivery
   does not say where the task is, so the bot reads the task from the API with the token of the connection, and
   routes it by its list, folder and space. The webhook asks only for new tasks, status, assignee, due date and
-  priority changes, comments and moves; edits, time tracking and deletions are left out.
+  priority changes, comments and moves; edits, time tracking and deletions are left out. A delivery that is not
+  posted leaves a line in the logs with the reason: the event is left out, the task is not found, or no room
+  follows its list, folder or space (named in the line).
 - **Scripts:** invite `@hooks` to the room, then a moderator creates a hook: `@hooks-<name>` joins, and the URL
   with the token goes to who asked in a new direct room with `@hooks`, so that the other members of the room, guests
   included, never see it. The bot keeps only the hash of the token.
