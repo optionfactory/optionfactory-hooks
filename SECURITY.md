@@ -63,5 +63,6 @@ the homeserver. Accepted deliveries are logged with their kind only; their conte
 
 A single static binary (musl), released on GitHub with `SHA256SUMS`, and packaged in the signed APT repository
 [linux-packages](https://github.com/optionfactory/linux-packages). The dependencies are few: `axum` and `tokio` for
-the service, `ureq` with rustls for the calls to the homeserver and to ClickUp, `ring` for the signatures and the
-hashes, `hex`, `serde`, `serde_json`, `toml` and `clap`.
+the service, `ureq` with rustls for the calls to the homeserver and to ClickUp, `aws-lc-rs` for the signatures and the
+hashes and as the crypto library of rustls (the only one in the binary), `pulldown-cmark`, `emojis`, `hex`, `serde`,
+`serde_json`, `toml` and `clap`.

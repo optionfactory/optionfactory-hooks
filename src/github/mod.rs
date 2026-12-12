@@ -36,7 +36,7 @@ const NOISE: [&str; 7] = [
 
 pub struct Github {
     /// None until an admin enables the webhook.
-    key: RwLock<Option<ring::hmac::Key>>,
+    key: RwLock<Option<aws_lc_rs::hmac::Key>>,
     /// Room ID to its subscriptions, as in the account data of the bot in that room.
     subscriptions: RwLock<HashMap<String, Vec<Subscription>>>,
     /// The push messages of the latest commits, for the reactions of their workflow runs.
@@ -89,7 +89,7 @@ impl Github {
         let secret = matrix.account_data(BOT, None, SECRET)?;
         let key = secret
             .and_then(|data| data["secret"].as_str().map(str::to_string))
-            .map(|secret| ring::hmac::Key::new(ring::hmac::HMAC_SHA256, secret.as_bytes()));
+            .map(|secret| aws_lc_rs::hmac::Key::new(aws_lc_rs::hmac::HMAC_SHA256, secret.as_bytes()));
         let mut subscriptions = HashMap::new();
         for room in matrix.joined_rooms(BOT)? {
             let stored = matrix.account_data(BOT, Some(&room), SUBSCRIPTIONS)?;
@@ -248,17 +248,17 @@ fn rooms(subscriptions: &HashMap<String, Vec<Subscription>>, event: &str, payloa
 }
 
 /// `sha256=<hex>` of the HMAC of the body with the secret of the webhook.
-fn signed(key: &ring::hmac::Key, body: &[u8], signature: &str) -> bool {
+fn signed(key: &aws_lc_rs::hmac::Key, body: &[u8], signature: &str) -> bool {
     signature
         .strip_prefix("sha256=")
         .and_then(|tag| hex::decode(tag).ok())
-        .is_some_and(|tag| ring::hmac::verify(key, body, &tag).is_ok())
+        .is_some_and(|tag| aws_lc_rs::hmac::verify(key, body, &tag).is_ok())
 }
 
 #[cfg(test)]
 mod tests {
     use super::Subscription;
-    use ring::hmac::{HMAC_SHA256, Key};
+    use aws_lc_rs::hmac::{HMAC_SHA256, Key};
     use serde_json::json;
     use std::collections::HashMap;
 

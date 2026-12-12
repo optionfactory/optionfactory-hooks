@@ -2,13 +2,13 @@ use crate::Client;
 use crate::appservice::Command;
 use crate::matrix::{Matrix, moderator};
 use crate::profile::image_url;
+use aws_lc_rs::digest::{SHA256, digest};
+use aws_lc_rs::rand::SecureRandom;
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{Extension, Path, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::routing::post;
-use ring::digest::{SHA256, digest};
-use ring::rand::SecureRandom;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -226,7 +226,7 @@ fn new(hooks: &Hooks, command: &Command, args: &[&str]) -> Result<String, String
     hooks.matrix.invite(&command.room, BOT, &user)?;
     hooks.matrix.join(&command.room, &bot)?;
     let mut bytes = [0u8; 32];
-    ring::rand::SystemRandom::new()
+    aws_lc_rs::rand::SystemRandom::new()
         .fill(&mut bytes)
         .map_err(|_| "no randomness".to_string())?;
     let token = hex::encode(bytes);

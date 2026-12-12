@@ -1,6 +1,6 @@
 use super::{BOT, Github, NOISE, SECRET, SUBSCRIPTIONS, Subscription, USAGE};
 use crate::matrix::moderator;
-use ring::rand::SecureRandom;
+use aws_lc_rs::rand::SecureRandom;
 use serde_json::json;
 
 /// A message starting with `!github` in a room of the bot; blocking. The answer goes to the same room.
@@ -51,15 +51,17 @@ fn secret(github: &Github, room: &str, sender: &str, rotate: bool) -> Result<Str
         _ => {}
     }
     let mut bytes = [0u8; 32];
-    ring::rand::SystemRandom::new()
+    aws_lc_rs::rand::SystemRandom::new()
         .fill(&mut bytes)
         .map_err(|_| "no randomness".to_string())?;
     let secret = hex::encode(bytes);
     github
         .matrix
         .set_account_data(BOT, None, SECRET, &json!({"secret": secret}))?;
-    *github.key.write().unwrap_or_else(|e| e.into_inner()) =
-        Some(ring::hmac::Key::new(ring::hmac::HMAC_SHA256, secret.as_bytes()));
+    *github.key.write().unwrap_or_else(|e| e.into_inner()) = Some(aws_lc_rs::hmac::Key::new(
+        aws_lc_rs::hmac::HMAC_SHA256,
+        secret.as_bytes(),
+    ));
     let then = if rotate {
         " The old secret is refused from now on: paste this one into the webhook straight away, then redeliver from \
          Recent Deliveries what failed in between."

@@ -95,7 +95,7 @@ async fn receive(
         .get("X-Signature")
         .and_then(|v| v.to_str().ok())
         .unwrap_or_default();
-    let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, connection.secret.as_bytes());
+    let key = aws_lc_rs::hmac::Key::new(aws_lc_rs::hmac::HMAC_SHA256, connection.secret.as_bytes());
     if !signed(&key, &body, signature) {
         eprintln!("clickup: delivery from {client} with a wrong signature");
         return StatusCode::UNAUTHORIZED;
@@ -171,8 +171,8 @@ fn rooms(subscriptions: &HashMap<String, Vec<String>>, task: &Value) -> Vec<Stri
 }
 
 /// The hex HMAC of the body with the secret of the webhook, without prefix.
-fn signed(key: &ring::hmac::Key, body: &[u8], signature: &str) -> bool {
-    hex::decode(signature).is_ok_and(|tag| ring::hmac::verify(key, body, &tag).is_ok())
+fn signed(key: &aws_lc_rs::hmac::Key, body: &[u8], signature: &str) -> bool {
+    hex::decode(signature).is_ok_and(|tag| aws_lc_rs::hmac::verify(key, body, &tag).is_ok())
 }
 
 /// None when ClickUp answers 404.
@@ -211,7 +211,7 @@ fn api_delete(token: &str, path: &str) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use ring::hmac::{HMAC_SHA256, Key, sign};
+    use aws_lc_rs::hmac::{HMAC_SHA256, Key, sign};
     use serde_json::json;
     use std::collections::HashMap;
 
