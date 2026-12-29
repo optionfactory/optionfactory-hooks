@@ -206,7 +206,9 @@ fn workflow_run(github: &Github, rooms: &[String], payload: &Value) -> Result<()
         match push {
             Some(push) => {
                 if let Some(previous) = previous {
-                    github.matrix.redact(room, &previous, BOT)?;
+                    github
+                        .matrix
+                        .redact(room, &previous, BOT, "the state of the run changed")?;
                 }
                 let reaction = github.matrix.react(room, BOT, &push, &key)?;
                 let mut pushes = github.pushes.lock().unwrap_or_else(|e| e.into_inner());

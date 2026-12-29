@@ -96,10 +96,10 @@ impl Matrix {
     }
 
     /// Needs the power to redact the events of others, unless the event is of the bot.
-    pub fn redact(&self, room: &str, event: &str, bot: &str) -> Result<(), String> {
+    pub fn redact(&self, room: &str, event: &str, bot: &str, reason: &str) -> Result<(), String> {
         let txn = format!("{}-{}", self.started, self.sent.fetch_add(1, Ordering::Relaxed));
         let path = format!("rooms/{}/redact/{}/{txn}", encoded(room), encoded(event));
-        self.put(&path, bot, &json!({"reason": "it carried a secret"}))
+        self.put(&path, bot, &json!({"reason": reason}))
             .map_err(|e| format!("redaction of {event} in {room}: {e}"))
     }
 

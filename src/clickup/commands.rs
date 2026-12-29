@@ -39,7 +39,10 @@ fn connect(clickup: &Clickup, command: &Command, args: &[&str]) -> Result<String
         );
     }
     // the message carries the token: out of the room before anything else, if the bot may
-    let redacted = clickup.matrix.redact(&command.room, &command.event_id, BOT).is_ok();
+    let redacted = clickup
+        .matrix
+        .redact(&command.room, &command.event_id, BOT, "it carried a secret")
+        .is_ok();
     let delete_it = if redacted {
         ""
     } else {
