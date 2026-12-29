@@ -50,6 +50,9 @@ Threat model, secrets and how to report a vulnerability: [SECURITY.md](SECURITY.
   images as links), GitHub's `:shortcodes:` as their emoji (`:sparkles:` as ✨, gitmoji included), no link previews.
   A workflow run is a reaction on the message of its push, `🔵 build` then `🟢 build`, replaced as it goes on; when
   that push is not known (a restart, a room without pushes), a finished run is a message, and a failure notifies.
+- **Deploys:** a new tag `deploy/<target>/<timestamp>`, pushed by the `deploy` callback of the
+  [optionfactory.services](https://github.com/optionfactory/ansible-optionfactory-collections) Ansible collection,
+  reads as `[owner/repo] alice deployed to production`, with a link to the tag. It is the `create` event of GitHub.
 - **GitHub:** one webhook for the organization, its signature (`X-Hub-Signature-256`) checked on every delivery.
 - **ClickUp:** one webhook for the workspace, its signature (`X-Signature`) checked on every delivery. A delivery
   does not say where the task is, so the bot reads the task from the API with the token of the connection, and

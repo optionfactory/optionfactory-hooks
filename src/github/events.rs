@@ -199,8 +199,19 @@ pub fn message(event: &str, p: &Value) -> Option<Message> {
         ("create" | "delete", _) => {
             let kind = p["ref_type"].as_str().unwrap_or("ref");
             let reference = p["ref"].as_str().unwrap_or_default();
-            let verb = if event == "create" { "created" } else { "deleted" };
-            m.text(&format!("{sender} {verb} {kind} ")).code(reference);
+            // the tag optionfactory.services.deploy pushes after a deploy: deploy/<target>/<timestamp>
+            let deployed = reference
+                .strip_prefix("deploy/")
+                .and_then(|rest| rest.rsplit_once('/'))
+                .filter(|_| event == "create" && kind == "tag");
+            if let Some((target, _)) = deployed {
+                let repo = p["repository"]["html_url"].as_str().unwrap_or_default();
+                m.text(&format!("{sender} deployed to "))
+                    .link(target, &json!(format!("{repo}/releases/tag/{reference}")));
+            } else {
+                let verb = if event == "create" { "created" } else { "deleted" };
+                m.text(&format!("{sender} {verb} {kind} ")).code(reference);
+            }
         }
         ("watch", "started") => {
             m.text(&format!("{sender} starred the repository"));
@@ -401,6 +412,25 @@ mod tests {
         let failed = message("workflow_run", &run("completed", Some("failure"))).unwrap();
         assert_eq!(failed.text, "[acme/widgets] workflow build failed on main in 3m 12s");
         assert!(failed.alert);
+    }
+
+    #[test]
+    fn a_deploy_tag_reads_as_a_deploy_and_other_tags_and_its_deletion_do_not() {
+        let tag = |reference: &str| json!({"ref": reference, "ref_type": "tag", "sender": {"login": "alice"}, "repository": repository()});
+        let deploy = tag("deploy/acme/production/20261229T101502Z");
+        let m = message("create", &deploy).unwrap();
+        assert_eq!(m.text, "[acme/widgets] alice deployed to acme/production");
+        assert!(m.html.contains(
+            "<a href=\"https://github.com/acme/widgets/releases/tag/deploy/acme/production/20261229T101502Z\">acme/production</a>"
+        ));
+        assert_eq!(
+            message("delete", &deploy).unwrap().text,
+            "[acme/widgets] alice deleted tag deploy/acme/production/20261229T101502Z"
+        );
+        assert_eq!(
+            message("create", &tag("v1.2.0")).unwrap().text,
+            "[acme/widgets] alice created tag v1.2.0"
+        );
     }
 
     #[test]
