@@ -206,12 +206,8 @@ pub fn message(event: &str, p: &Value) -> Option<Message> {
         ("create" | "delete", _) => {
             let kind = p["ref_type"].as_str().unwrap_or("ref");
             let reference = p["ref"].as_str().unwrap_or_default();
-            // the tag optionfactory.services.deploy pushes after a deploy: deploy/<target>/<timestamp>
-            let deployed = reference
-                .strip_prefix("deploy/")
-                .and_then(|rest| rest.rsplit_once('/'))
-                .filter(|_| event == "create" && kind == "tag");
-            if let Some((target, _)) = deployed {
+            let deployed = deployed(reference).filter(|_| event == "create" && kind == "tag");
+            if let Some(target) = deployed {
                 let repo = p["repository"]["html_url"].as_str().unwrap_or_default();
                 m.text(&format!("{sender} deployed to "))
                     .link(target, &json!(format!("{repo}/releases/tag/{reference}")));
@@ -252,6 +248,32 @@ pub fn message(event: &str, p: &Value) -> Option<Message> {
         }
     }
     Some(m.done())
+}
+
+/// A new tag comes twice: as `create`, which does not tell its commit, and as `push`, which does. The second is taken,
+/// in the form of the first, and the first is left out (None). Any other event stays as it is.
+pub fn with_tags_once(event: &str, mut p: Value) -> Option<(String, Value)> {
+    if event == "create" && p["ref_type"] == "tag" {
+        return None;
+    }
+    let tag = p["ref"]
+        .as_str()
+        .and_then(|r| r.strip_prefix("refs/tags/"))
+        .map(str::to_string);
+    match tag {
+        Some(tag) if event == "push" && p["created"] == true => {
+            p["ref"] = json!(tag);
+            p["ref_type"] = json!("tag");
+            Some(("create".to_string(), p))
+        }
+        _ => Some((event.to_string(), p)),
+    }
+}
+
+/// The target of a tag pushed by optionfactory.services.deploy after a deploy, `deploy/<target>/<timestamp>`.
+pub fn deployed(tag: &str) -> Option<&str> {
+    let (target, _) = tag.strip_prefix("deploy/")?.rsplit_once('/')?;
+    Some(target)
 }
 
 /// The reaction of a workflow run on its push, `🟢 build`, and whether the run is over; None for runs not started.
@@ -348,7 +370,7 @@ fn duration(seconds: i64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{ci, message};
+    use super::{ci, message, with_tags_once};
     use serde_json::json;
 
     fn repository() -> serde_json::Value {
@@ -469,6 +491,30 @@ mod tests {
             message("create", &tag("v1.2.0")).unwrap().text,
             "[acme/widgets] alice created tag v1.2.0"
         );
+    }
+
+    #[test]
+    fn a_new_tag_is_taken_from_its_push_which_tells_the_commit() {
+        let push = json!({"ref": "refs/tags/v1.2.0", "created": true, "head_commit": {"id": "abc"}});
+        let (event, tag) = with_tags_once("push", push).unwrap();
+        assert_eq!(
+            (event.as_str(), &tag["ref"], &tag["ref_type"]),
+            ("create", &json!("v1.2.0"), &json!("tag"))
+        );
+        assert_eq!(tag["head_commit"]["id"], "abc");
+        assert_eq!(
+            with_tags_once("create", json!({"ref": "v1.2.0", "ref_type": "tag"})),
+            None
+        );
+
+        let branch = json!({"ref": "feature", "ref_type": "branch"});
+        assert_eq!(
+            with_tags_once("create", branch.clone()),
+            Some(("create".to_string(), branch))
+        );
+        let deleted = json!({"ref": "refs/tags/v1.2.0", "created": false, "deleted": true});
+        let (event, deleted) = with_tags_once("push", deleted).unwrap();
+        assert_eq!(message(&event, &deleted), None);
     }
 
     #[test]

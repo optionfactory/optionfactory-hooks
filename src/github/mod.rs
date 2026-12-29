@@ -43,7 +43,7 @@ pub struct Github {
     key: RwLock<Option<aws_lc_rs::hmac::Key>>,
     /// Room ID to its subscriptions, as in the account data of the bot in that room.
     subscriptions: RwLock<HashMap<String, Vec<Subscription>>>,
-    /// The push messages of the latest commits, for the reactions of their workflow runs.
+    /// The push messages of the latest commits, for the reactions of their workflow runs and tags.
     pushes: Mutex<Pushes>,
     matrix: Arc<Matrix>,
     admins: Vec<String>,
@@ -55,7 +55,7 @@ pub struct Github {
 struct Pushes {
     /// (room, head commit) to the event of the push message.
     messages: HashMap<(String, String), String>,
-    /// (room, head commit, workflow) to the reaction showing its state.
+    /// (room, head commit, workflow) to the reaction showing its state; for a tag, its reaction in place of the workflow.
     reactions: HashMap<(String, String, String), String>,
     /// The oldest first, to forget beyond `REMEMBERED`.
     order: VecDeque<(String, String)>,
@@ -146,6 +146,9 @@ async fn receive(
     let Ok(payload) = serde_json::from_slice::<Value>(&body) else {
         return StatusCode::BAD_REQUEST;
     };
+    let Some((event, payload)) = events::with_tags_once(&event, payload) else {
+        return StatusCode::ACCEPTED;
+    };
     let rooms = rooms(
         &github.subscriptions.read().unwrap_or_else(|e| e.into_inner()),
         &event,
@@ -158,6 +161,8 @@ async fn receive(
     tokio::task::spawn_blocking(move || {
         let outcome = if event == "workflow_run" {
             workflow_run(&github, &rooms, &payload)
+        } else if event == "create" && payload["ref_type"] == "tag" {
+            new_tag(&github, &rooms, &payload)
         } else {
             announce(&github, &rooms, &event, &payload)
         };
@@ -178,6 +183,41 @@ fn announce(github: &Github, rooms: &[String], event: &str, payload: &Value) -> 
         if let (true, Some(commit)) = (event == "push", payload["after"].as_str()) {
             let mut pushes = github.pushes.lock().unwrap_or_else(|e| e.into_inner());
             pushes.remember(room, commit, sent);
+        }
+    }
+    Ok(())
+}
+
+/// A reaction on the push of the tagged commit: `🏷️ v1.2.0`, or `🚀 production` for a deploy. The message goes where the
+/// push is not known, and always for a deploy, which can come long after its push.
+fn new_tag(github: &Github, rooms: &[String], payload: &Value) -> Result<(), String> {
+    let tag = payload["ref"].as_str().unwrap_or_default();
+    let commit = payload["head_commit"]["id"].as_str().unwrap_or_default();
+    let target = events::deployed(tag);
+    let key = match target {
+        Some(target) => format!("🚀 {target}"),
+        None => format!("🏷️ {tag}"),
+    };
+    for room in rooms {
+        let place = (room.clone(), commit.to_string());
+        let reaction = (room.clone(), commit.to_string(), key.clone());
+        let (push, reacted) = {
+            let pushes = github.pushes.lock().unwrap_or_else(|e| e.into_inner());
+            (
+                pushes.messages.get(&place).cloned(),
+                pushes.reactions.contains_key(&reaction),
+            )
+        };
+        if (push.is_none() || target.is_some())
+            && let Some(message) = events::message("create", payload)
+        {
+            github.matrix.send(room, BOT, &message.content())?;
+        }
+        // the same target can be deployed twice on a commit, and the homeserver refuses the same reaction twice
+        if let Some(push) = push.filter(|_| !reacted) {
+            let sent = github.matrix.react(room, BOT, &push, &key)?;
+            let mut pushes = github.pushes.lock().unwrap_or_else(|e| e.into_inner());
+            pushes.reactions.insert(reaction, sent);
         }
     }
     Ok(())
