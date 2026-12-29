@@ -226,6 +226,10 @@ pub fn message(event: &str, p: &Value) -> Option<Message> {
             );
         }
         ("repository", "edited") => return None,
+        ("repository", "renamed") => {
+            let from = p["changes"]["repository"]["name"]["from"].as_str().unwrap_or_default();
+            m.text(&format!("{sender} renamed the repository from ")).code(from);
+        }
         ("repository", _) => {
             m.text(&format!("{sender} {} the repository", action.replace('_', " ")));
         }
@@ -464,6 +468,12 @@ mod tests {
             "[acme] alice organization.added"
         );
         assert_eq!(message("ping", &json!({})), None);
+        let renamed = json!({"action": "renamed", "sender": {"login": "alice"}, "repository": repository(),
+                             "changes": {"repository": {"name": {"from": "gadgets"}}}});
+        assert_eq!(
+            message("repository", &renamed).unwrap().text,
+            "[acme/widgets] alice renamed the repository from gadgets"
+        );
         assert_eq!(message("issues", &json!({"action": "edited"})), None);
         assert_eq!(message("repository", &json!({"action": "edited"})), None);
     }
