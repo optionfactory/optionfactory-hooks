@@ -174,6 +174,9 @@ pub fn message(event: &str, p: &Value) -> Option<Message> {
         ("workflow_run", "completed") => {
             let run = &p["workflow_run"];
             let conclusion = run["conclusion"].as_str().unwrap_or_default();
+            if conclusion == "skipped" {
+                return None;
+            }
             if matches!(conclusion, "failure" | "startup_failure" | "timed_out") {
                 m.alert();
             }
@@ -185,7 +188,6 @@ pub fn message(event: &str, p: &Value) -> Option<Message> {
                 "startup_failure" => "failed to start".to_string(),
                 "timed_out" => "timed out".to_string(),
                 "cancelled" => "was cancelled".to_string(),
-                "skipped" => "was skipped".to_string(),
                 "action_required" => "needs an action".to_string(),
                 other => format!("finished ({other})"),
             };
@@ -223,6 +225,7 @@ pub fn message(event: &str, p: &Value) -> Option<Message> {
                 &p["forkee"]["html_url"],
             );
         }
+        ("repository", "edited") => return None,
         ("repository", _) => {
             m.text(&format!("{sender} {} the repository", action.replace('_', " ")));
         }
@@ -412,6 +415,7 @@ mod tests {
         let failed = message("workflow_run", &run("completed", Some("failure"))).unwrap();
         assert_eq!(failed.text, "[acme/widgets] workflow build failed on main in 3m 12s");
         assert!(failed.alert);
+        assert_eq!(message("workflow_run", &run("completed", Some("skipped"))), None);
     }
 
     #[test]
@@ -442,5 +446,6 @@ mod tests {
         );
         assert_eq!(message("ping", &json!({})), None);
         assert_eq!(message("issues", &json!({"action": "edited"})), None);
+        assert_eq!(message("repository", &json!({"action": "edited"})), None);
     }
 }

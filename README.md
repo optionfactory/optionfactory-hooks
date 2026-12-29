@@ -40,16 +40,18 @@ Threat model, secrets and how to report a vulnerability: [SECURITY.md](SECURITY.
   !github list / unsubscribe ...
   ```
 
-  A subscription without events takes them all except the noise of continuous integration and deployments
-  (`check_run`, `check_suite`, `workflow_job`, `status`, `deployment`, `deployment_status`, `page_build`). Events
-  without their own format get a line with who, what and where.
+  A subscription without events takes them all except the noise: continuous integration and deployments
+  (`check_run`, `check_suite`, `workflow_job`, `status`, `deployment`, `deployment_status`, `page_build`), packages
+  (`package`, `registry_package`) and `dependabot_alert`. Events without their own format get a line with who, what
+  and where.
 - **The look**, taken from maubot's GitHub plugin: one sentence per event, `[owner/repo] alice merged pull request #12:
   Title` or `[List] alice moved task Checkout from [to do] to [in progress]`, the state in the verb, no emoji of our
   own. Colour only where GitHub and ClickUp have it: labels, statuses and priorities as pills in their colours. Pushes
   as a list of commits, comments and descriptions quoted and rendered from Markdown (their HTML shown as text, their
   images as links), GitHub's `:shortcodes:` as their emoji (`:sparkles:` as ✨, gitmoji included), no link previews.
   A workflow run is a reaction on the message of its push, `🔵 build` then `🟢 build`, replaced as it goes on; when
-  that push is not known (a restart, a room without pushes), a finished run is a message, and a failure notifies.
+  that push is not known (a restart, a room without pushes), a finished run is a message unless it was
+  skipped, and a failure notifies.
 - **Deploys:** a new tag `deploy/<target>/<timestamp>`, pushed by the `deploy` callback of the
   [optionfactory.services](https://github.com/optionfactory/ansible-optionfactory-collections) Ansible collection,
   reads as `[owner/repo] alice deployed to production`, with a link to the tag. It is the `create` event of GitHub.

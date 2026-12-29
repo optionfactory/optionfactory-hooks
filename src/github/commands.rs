@@ -133,7 +133,7 @@ fn list(github: &Github, room: &str) -> String {
     let lines: Vec<String> = subscriptions
         .iter()
         .map(|s| match s.events.as_slice() {
-            [] => format!("{}: every event but the noise of continuous integration", s.target),
+            [] => format!("{}: every event but the noise", s.target),
             events => format!("{}: {}", s.target, events.join(", ")),
         })
         .collect();

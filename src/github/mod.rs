@@ -23,8 +23,9 @@ pub const USAGE: &str = "I post the events of GitHub. Room moderators: `!github 
 const SECRET: &str = "net.optionfactory.hooks.github";
 /// Account data of the bot in each room, with the subscriptions of the room.
 const SUBSCRIPTIONS: &str = "net.optionfactory.hooks.github.subscriptions";
-/// Taken only when a subscription names them: a push brings a dozen of them. A run is reported by `workflow_run`.
-const NOISE: [&str; 7] = [
+/// Taken only when a subscription names them: a push brings a dozen events of continuous integration, and its runs are
+/// reported by `workflow_run`; an image brings a `package` and a `registry_package` for each tag and untagged manifest.
+const NOISE: [&str; 10] = [
     "check_run",
     "check_suite",
     "workflow_job",
@@ -32,6 +33,9 @@ const NOISE: [&str; 7] = [
     "deployment",
     "deployment_status",
     "page_build",
+    "package",
+    "registry_package",
+    "dependabot_alert",
 ];
 
 pub struct Github {
@@ -295,6 +299,7 @@ mod tests {
         assert_eq!(super::rooms(&subscriptions, "push", &widgets), ["!acme"]);
         assert_eq!(super::rooms(&subscriptions, "release", &widgets), ["!acme", "!widgets"]);
         assert!(super::rooms(&subscriptions, "check_run", &widgets).is_empty());
+        assert!(super::rooms(&subscriptions, "package", &widgets).is_empty());
         let member = json!({"organization": {"login": "Acme"}});
         assert_eq!(super::rooms(&subscriptions, "organization", &member), ["!acme"]);
     }
