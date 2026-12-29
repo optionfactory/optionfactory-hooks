@@ -1,4 +1,4 @@
-use crate::message::{Line, Message};
+use crate::message::{Line, Message, with_emoji};
 use serde_json::{Value, json};
 
 /// The message of an event: `[owner/repo] actor verb object: title`, the state in the verb, colour only on labels.
@@ -292,15 +292,21 @@ fn labels(m: &mut Line, labels: &Value) {
     }
 }
 
-/// The first line of a commit message, at most 72 characters; `[…]` when there is more.
+/// The first line of a commit message, cut at a word; `[…]` when there is more.
 fn title(message: &Value) -> String {
-    let message = message.as_str().unwrap_or_default();
-    let first = message.lines().next().unwrap_or_default().trim();
-    let mut title: String = first.chars().take(72).collect();
-    if title.len() < first.len() || message.trim().lines().count() > 1 {
-        title.push_str(" […]");
-    }
-    title
+    let message = message.as_str().unwrap_or_default().trim();
+    // emoji before the length: `:building_construction:` shows as one character
+    let first = with_emoji(message.lines().next().unwrap_or_default().trim_end());
+    let Some((end, next)) = first.char_indices().nth(72) else {
+        let more = if message.lines().count() > 1 { " […]" } else { "" };
+        return format!("{first}{more}");
+    };
+    let cut = &first[..end];
+    let whole_words = match cut.rsplit_once(' ') {
+        Some((words, _)) if next != ' ' => words,
+        _ => cut,
+    };
+    format!("{} […]", whole_words.trim_end())
 }
 
 /// Seconds between two timestamps of GitHub (`2026-11-07T10:31:04Z`).
@@ -366,6 +372,19 @@ mod tests {
         assert!(!m.alert);
         let created = json!({"ref": "refs/heads/feature", "created": true, "commits": [], "repository": repository()});
         assert_eq!(message("push", &created), None);
+    }
+
+    #[test]
+    fn a_commit_title_is_cut_at_a_word_and_an_emoji_counts_as_one_character() {
+        let long = ":building_construction: manifests of aws-console, gtp-gen and optionfactory-claude, all of them end of life";
+        assert_eq!(
+            super::title(&json!(long)),
+            "🏗️ manifests of aws-console, gtp-gen and optionfactory-claude, all of […]"
+        );
+        let words = format!("{} b", "a".repeat(72));
+        assert_eq!(super::title(&json!(words)), format!("{} […]", "a".repeat(72)));
+        assert_eq!(super::title(&json!("a".repeat(80))), format!("{} […]", "a".repeat(72)));
+        assert_eq!(super::title(&json!("Fix\n\nbody")), "Fix […]");
     }
 
     #[test]
