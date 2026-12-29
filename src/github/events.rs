@@ -27,34 +27,39 @@ pub fn message(event: &str, p: &Value) -> Option<Message> {
                 return None;
             }
             let pusher = p["pusher"]["name"].as_str().unwrap_or(sender);
-            let count = match commits.len() {
-                1 => "1 commit".to_string(),
-                n => format!("{n} commits"),
-            };
             let verb = if p["forced"] == true { "force-pushed" } else { "pushed" };
-            m.text(&format!("{pusher} {verb} ")).link(&count, &p["compare"]);
-            m.text(" to ").code(branch).text(":");
-            let mut items: Vec<Message> = commits
-                .iter()
-                .take(10)
-                .map(|commit| {
-                    let mut item = Line::default();
-                    let id = commit["id"].as_str().unwrap_or_default();
-                    item.code_link(id.get(..8).unwrap_or(id), &commit["url"]);
-                    item.text(&format!(" {}", title(&commit["message"])));
-                    let author = commit["author"]["username"]
-                        .as_str()
-                        .or(commit["author"]["name"].as_str());
-                    if let Some(author) = author.filter(|author| *author != pusher) {
-                        item.text(&format!(" by {author}"));
-                    }
-                    item.done()
-                })
-                .collect();
-            if commits.len() > 10 {
-                items.push(Line::default().text(&format!("and {} more", commits.len() - 10)).done());
+            let describe = |line: &mut Line, commit: &Value| {
+                let id = commit["id"].as_str().unwrap_or_default();
+                line.code_link(id.get(..8).unwrap_or(id), &commit["url"]);
+                line.text(&format!(" {}", title(&commit["message"])));
+                let author = commit["author"]["username"]
+                    .as_str()
+                    .or(commit["author"]["name"].as_str());
+                if let Some(author) = author.filter(|author| *author != pusher) {
+                    line.text(&format!(" by {author}"));
+                }
+            };
+            m.text(&format!("{pusher} {verb} "));
+            if let [commit] = commits.as_slice() {
+                m.text("to ").code(branch).text(": ");
+                describe(&mut m, commit);
+            } else {
+                m.link(&format!("{} commits", commits.len()), &p["compare"]);
+                m.text(" to ").code(branch).text(":");
+                let mut items: Vec<Message> = commits
+                    .iter()
+                    .take(10)
+                    .map(|commit| {
+                        let mut item = Line::default();
+                        describe(&mut item, commit);
+                        item.done()
+                    })
+                    .collect();
+                if commits.len() > 10 {
+                    items.push(Line::default().text(&format!("and {} more", commits.len() - 10)).done());
+                }
+                m.list(items);
             }
-            m.list(items);
         }
         ("pull_request", "synchronize" | "edited") => return None,
         ("pull_request", _) => {
@@ -351,7 +356,7 @@ mod tests {
     }
 
     #[test]
-    fn a_push_lists_its_commits_and_a_branch_push_without_commits_is_left_to_create() {
+    fn a_push_lists_its_commits_or_tells_its_only_one_and_a_branch_push_without_commits_is_left_to_create() {
         let push = json!({
             "ref": "refs/heads/main",
             "compare": "https://github.com/acme/widgets/compare/a...b",
@@ -374,6 +379,12 @@ mod tests {
                 .contains("<li><a href=\"https://c/1\"><code>01234567</code></a> Fix &lt;login&gt; […]</li>")
         );
         assert!(!m.alert);
+        let mut single = push.clone();
+        single["commits"].as_array_mut().unwrap().truncate(1);
+        assert_eq!(
+            message("push", &single).unwrap().text,
+            "[acme/widgets] alice pushed to main: 01234567 Fix <login> […]"
+        );
         let created = json!({"ref": "refs/heads/feature", "created": true, "commits": [], "repository": repository()});
         assert_eq!(message("push", &created), None);
     }

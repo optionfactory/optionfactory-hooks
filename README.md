@@ -47,7 +47,7 @@ Threat model, secrets and how to report a vulnerability: [SECURITY.md](SECURITY.
 - **The look**, taken from maubot's GitHub plugin: one sentence per event, `[owner/repo] alice merged pull request #12:
   Title` or `[List] alice moved task Checkout from [to do] to [in progress]`, the state in the verb, no emoji of our
   own. Colour only where GitHub and ClickUp have it: labels, statuses and priorities as pills in their colours. Pushes
-  as a list of commits, comments and descriptions quoted and rendered from Markdown (their HTML shown as text, their
+  as a list of commits, or on one line with their only commit, comments and descriptions quoted and rendered from Markdown (their HTML shown as text, their
   images as links), GitHub's `:shortcodes:` as their emoji (`:sparkles:` as ✨, gitmoji included), no link previews.
   A workflow run is a reaction on the message of its push, `🔵 build` then `🟢 build`, replaced as it goes on; when
   that push is not known (a restart, a room without pushes), a finished run is a message unless it was
